@@ -74,8 +74,9 @@ func (builder *QueryBuilder) adaptiveVectorReplaySafe(root int32) bool {
 	return safe(root)
 }
 
-func (builder *QueryBuilder) adaptiveVectorTopSupported(nodeID int32, vecCtx *vectorSortContext) bool {
-	return vecCtx != nil && vecCtx.projNode != nil && len(vecCtx.projNode.ProjectList) == 1 &&
+func (builder *QueryBuilder) adaptiveVectorTopSupported(nodeID int32, vecCtx *vectorSortContext, multiColumn bool) bool {
+	return vecCtx != nil && vecCtx.projNode != nil && len(vecCtx.projNode.ProjectList) > 0 &&
+		(multiColumn || len(vecCtx.projNode.ProjectList) == 1) &&
 		!vecCtx.hasMembership && vecCtx.providerNodeID < 0 &&
 		builder.adaptiveVectorReplaySafe(nodeID)
 }
@@ -84,8 +85,9 @@ func (builder *QueryBuilder) adaptiveVectorTopSupported(nodeID int32, vecCtx *ve
 // rebuilds the copy annotated "post"; pre, when set, the copy annotated "pre". Each
 // returns the root of its rewritten copy.
 type adaptiveVectorBranches struct {
-	post func(root int32, vecCtx *vectorSortContext, idxColMap map[[2]int32]*plan.Expr) (int32, error)
-	pre  func(root int32, vecCtx *vectorSortContext, idxColMap map[[2]int32]*plan.Expr) (int32, error)
+	post        func(root int32, vecCtx *vectorSortContext, idxColMap map[[2]int32]*plan.Expr) (int32, error)
+	pre         func(root int32, vecCtx *vectorSortContext, idxColMap map[[2]int32]*plan.Expr) (int32, error)
+	multiColumn bool
 }
 
 // buildAdaptiveVectorTop replaces the vector top-k region at nodeID with ADAPTIVE_TOP
@@ -102,7 +104,7 @@ func (builder *QueryBuilder) buildAdaptiveVectorTop(
 	// membership/provider dependency. A SORT alone has no output schema before
 	// remapping; copying its empty ProjectList cannot define candidate layouts.
 	// Keep unsupported regions intact and exact, before cloning or rewriting tags.
-	if !builder.adaptiveVectorTopSupported(nodeID, vecCtx) {
+	if !builder.adaptiveVectorTopSupported(nodeID, vecCtx, branches.multiColumn) {
 		builder.forceAdaptiveVectorRegion(vecCtx)
 		return nodeID, nil
 	}

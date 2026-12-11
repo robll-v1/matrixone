@@ -205,18 +205,15 @@ func TestUnrankedVectorQueryNullVectors(t *testing.T) {
 	}
 }
 
-// Implicit auto runs one search: the index search, whose entries hold no NULL vector, or
-// the exact sort, whose scans reject NULL vectors.
 func TestUnrankedImplicitAutoRejectsNullVectorsInExactBranch(t *testing.T) {
 	query := nullVectorPlanWith(t, `select id from vnull where category = 1
 		order by l2_distance(v,'[0,0]') limit 2`, true, map[string]any{"enable_vector_auto_mode_by_default": int8(1)})
-	require.Nil(t, findNodeOfType(query, plan.Node_ADAPTIVE_TOP))
-	require.NotNil(t, findNodeOfType(query, plan.Node_INDEX_SEARCH_SCAN))
-
-	exact := nullVectorPlanWith(t, `select id from vnull where category = 1
-		order by l2_distance(v,'[0,0]') limit 2 by rank with option 'mode=force'`, true, nil)
-	require.Nil(t, findNodeOfType(exact, plan.Node_INDEX_SEARCH_SCAN))
-	requireEveryScanRejects(t, notNullColumns(exact, exact.Steps[0]), "v")
+	adaptive := findNodeOfType(query, plan.Node_ADAPTIVE_TOP)
+	require.NotNil(t, adaptive)
+	require.Len(t, adaptive.Children, 2)
+	require.NotNil(t, findNodeUnder(query, adaptive.Children[0], plan.Node_INDEX_SEARCH_SCAN))
+	require.Nil(t, findNodeUnder(query, adaptive.Children[1], plan.Node_INDEX_SEARCH_SCAN))
+	requireEveryScanRejects(t, notNullColumns(query, adaptive.Children[1]), "v")
 }
 
 func TestUnrankedIvfQueryKeepsIndexPlanWithoutNotNull(t *testing.T) {

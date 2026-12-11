@@ -81,7 +81,7 @@ resumable cursor (`IvfSearchCursor`), so its widening continues.
 | `pre` | the filter runs inside one index search (per algorithm below) |
 | `iterative` | `pre` whose search widens while the page is short, up to `max_itopk` / `max_nprobe` |
 | `include` | alias of `iterative` on every index (ivfflat's earlier name for it, #24168) |
-| `auto` | ivfflat: one search selected from the filter and its estimated selectivity (below); hnsw, cagra, ivfpq: `ADAPTIVE_TOP [post, pre, force]`, the next branch runs when the previous one is short |
+| `auto` | ivfflat: search selected from the filter and its estimated selectivity (below); hnsw, cagra, ivfpq: `ADAPTIVE_TOP [post, pre, force]`, the next branch runs when the previous one is short |
 | `force` | exact search over the rows whose vector is not NULL, without the vector index |
 
 How each index runs the filter inside its search:
@@ -291,7 +291,7 @@ indexed rows (hnsw) or `n_lists` lists (ivfflat).
   INCLUDE columns and the primary key, `pre` and `iterative` select the entries that pass them
   once, as `20261207-ivfflat-include-filter-selection.md` describes, and search that selection;
   `iterative` rounds extend their lists until they hold the round's row limit.
-- `auto`: one search; no `ADAPTIVE_TOP` is built:
+- `auto`:
   - no filter but `v IS NOT NULL` and distance ranges on the sort's distance function, which the
     index search applies: `iterative`, whose first round is `post`'s and whose further rounds
     run only while the page is short (2026-12-09);
@@ -308,8 +308,13 @@ indexed rows (hnsw) or `n_lists` lists (ivfflat).
     searches per decision (`decision=exact:1,index:1`).
   - other filters, from their estimated selectivity `s` (`Stats.Selectivity`), at plan time:
     fewer than `LIMIT × 2` rows in the table or estimated to pass the filters (`s` × the table's
-    rows), `force`; otherwise `iterative`. `auto` never runs `post` for a query with
-    a filter.
+    rows), `force`; otherwise `iterative`.
+  - the implicit AUTO default can use `ADAPTIVE_TOP [post, force]` for a standalone,
+    replay-safe, projected Top-K on a synchronous IVF-Flat index with lossless
+    entries and no INCLUDE columns. This applies when filtering must look at the base
+    table and the planner would otherwise pick `iterative`. A complete filtered POST page can
+    be returned immediately. When the page is short, discard it and run the exact
+    branch with the same predicates, limit, and offset.
 
   A query without a `BY RANK` option runs `auto` while `enable_vector_auto_mode_by_default`
   is on (the default). For filters on other columns the estimate decides speed, not the rows:
@@ -354,7 +359,8 @@ indexed rows (hnsw) or `n_lists` lists (ivfflat).
 | ivfflat | as ivfpq | the `nprobe` lists hold too few qualifying rows, also when only a few rows pass a filter on INCLUDE columns and the primary key (it runs in the search; no exact membership set); never for 100 keys or fewer through membership | `max_nprobe < n_lists` reached, or the search split across readers; never for 100 keys or fewer | an explicit `max_nprobe < n_lists` reached by the index search it selects; never with `max_nprobe` unset | never |
 
 On hnsw, cagra and ivfpq, `auto` runs `force` after a short `pre` (or a short `post` when it has
-no pre branch), and `force` is never short. ivfflat `auto` runs the one search it selects. Qualifying rows exclude rows whose vector is NULL (NULL vectors, above).
+no pre branch). On ivfflat, the implicit AUTO POST-first path runs `force` after a short `post`.
+Qualifying rows exclude rows whose vector is NULL (NULL vectors, above).
 
 ## Architecture
 
