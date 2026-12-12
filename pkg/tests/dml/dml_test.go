@@ -1350,6 +1350,15 @@ func TestJSONLineBinaryRoundTrip(t *testing.T) {
 			require.JSONEq(t, want[i], line)
 		}
 
+		// The released NULL marker is special only before binary decoding.
+		marker := filepath.Join(dir, "marker.jsonl")
+		require.NoError(t, os.WriteFile(marker, []byte(`{"id":1,"b":"\\N"}
+{"id":2,"b":{"$binary":"XE4="}}
+`), 0600))
+		exec(load(marker, ""))
+		require.Equal(t, [][]string{{"1", "NULL"}, {"2", "5C4E"}}, queryStringRows(t, ctx, db, readBack))
+		exec("truncate table dst")
+
 		// The same untagged input has two meanings. Only old OUTFILE archives
 		// opt into Base64 decoding. The default must preserve even "test".
 		path := filepath.Join(dir, "plain.jsonl")

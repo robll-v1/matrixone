@@ -20,6 +20,13 @@ The tag lets the default reader preserve both cases. SQL NULL stays JSON
 `null`. Empty bytes have an empty payload. A JSON destination preserves
 the object as JSON.
 
+For binary destinations, an untagged JSON string `"\\N"` still denotes
+SQL NULL as in v4.2.9. The tagged value `{"$binary":"XE4="}` stores the two
+bytes `5C4E`. The single-key object `$binary` is now reserved for this
+encoding. If an existing feed uses such objects as application data,
+load them into JSON columns, or convert the intended bytes to the tagged
+format before loading. Invalid tagged payloads fail the load.
+
 ## Migrate readers before changing files
 
 Keep a string feed for consumers that have not upgraded. Project each

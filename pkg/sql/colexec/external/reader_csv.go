@@ -18,7 +18,6 @@ import (
 	"context"
 	"encoding/base64"
 	"errors"
-	"fmt"
 	"io"
 	"slices"
 	"strings"
@@ -560,7 +559,7 @@ func (r *CsvReader) jsonLineField(ctx context.Context, node bytejson.Node, typ t
 			node = group.Values[0]
 			source = "JSONLINE " + JsonBinaryKey
 		} else if r.param == nil || r.param.Extern == nil || r.param.Extern.JsonBinary != plan.JSONBinaryLegacyBase64 {
-			return csvparser.Field{Val: node.String()}, nil
+			break
 		}
 		encoded, ok := node.V.(string)
 		if !ok {
@@ -571,10 +570,11 @@ func (r *CsvReader) jsonLineField(ctx context.Context, node bytejson.Node, typ t
 			return csvparser.Field{}, moerr.NewInvalidInputf(ctx, "invalid base64 payload in %s", source)
 		}
 		return csvparser.Field{Val: string(decoded)}, nil
-	default:
-		val := fmt.Sprint(node)
-		return csvparser.Field{Val: val, IsNull: val == JsonNull}, nil
 	}
+	// Untagged input retains the released NULL marker. Decoded bytes
+	// return above so an encoded backslash-N is ordinary binary data.
+	val := node.String()
+	return csvparser.Field{Val: val, IsNull: val == JsonNull}, nil
 }
 
 // isExternalErrorAttr reports whether an attribute is one of the synthesized

@@ -227,7 +227,7 @@ func TestJSONLineBinaryFields(t *testing.T) {
 		{"plain", types.T_varbinary, `"test"`, false, "test", false, ""},
 		{"bare Base64", types.T_binary, `"AP8="`, false, "AP8=", false, ""},
 		{"plain non-Base64", types.T_blob, `"not-base64!"`, false, "not-base64!", false, ""},
-		{"literal backslash N", types.T_varbinary, `"\\N"`, false, `\N`, false, ""},
+		{"untagged null marker", types.T_varbinary, `"\\N"`, false, `\N`, true, ""},
 		{"extra key", types.T_blob, `{"$binary":"AP8=","x":1}`, false, "map[$binary:AP8= x:1]", false, ""},
 		{"text", types.T_text, `"AP8="`, true, "AP8=", false, ""},
 		{"varchar", types.T_varchar, `{"$binary":"AP8="}`, false, "map[$binary:AP8=]", false, ""},
