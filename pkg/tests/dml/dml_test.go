@@ -1333,6 +1333,23 @@ func TestJSONLineBinaryRoundTrip(t *testing.T) {
 			exec("truncate table dst")
 		}
 
+		// String-only consumers can keep the v4.2.9 wire representation by
+		// projecting Base64 text under the original column name. Check the
+		// actual file independently of the JSONLINE loader.
+		compat := filepath.Join(dir, "compat.jsonl")
+		exec(fmt.Sprintf("select id,to_base64(b) as b from src order by id into outfile '%s'", strings.ReplaceAll(compat, "'", "''")))
+		data, err := os.ReadFile(compat)
+		require.NoError(t, err)
+		lines := strings.Split(strings.TrimSuffix(string(data), "\n"), "\n")
+		want := []string{
+			`{"id":1,"b":"AP8="}`, `{"id":2,"b":"qwA="}`, `{"id":3,"b":null}`,
+			`{"id":4,"b":"XE4="}`, `{"id":5,"b":""}`,
+		}
+		require.Len(t, lines, len(want))
+		for i, line := range lines {
+			require.JSONEq(t, want[i], line)
+		}
+
 		// The same untagged input has two meanings. Only old OUTFILE archives
 		// opt into Base64 decoding. The default must preserve even "test".
 		path := filepath.Join(dir, "plain.jsonl")
